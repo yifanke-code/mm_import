@@ -1,4 +1,6 @@
 import sys
+import os
+from pathlib import Path
 import pandas as pd
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -13,7 +15,8 @@ class MappingTableEditor(QMainWindow):
         self.setGeometry(100, 100, 600, 500)
 
         # Initialize data
-        self.file_path = './account_replacement.xlsx'
+        self.file_path = Path('./account_replacement.xlsx')
+        self.remote_path = Path('w:/mm_import/account_replacement.xlsx')
         self.df = None
         self.current_sheet = '科目'  # Default to categories sheet
         self.load_data()
@@ -24,7 +27,7 @@ class MappingTableEditor(QMainWindow):
     def load_data(self):
         """Load data from account_replacement.xlsx"""
         try:
-            self.df = pd.read_excel(self.file_path, sheet_name=self.current_sheet)
+            self.df = pd.read_excel(str(self.file_path), sheet_name=self.current_sheet)
         except FileNotFoundError:
             QMessageBox.critical(self, 'Error', f'File not found: {self.file_path}')
             sys.exit(1)
@@ -124,13 +127,23 @@ class MappingTableEditor(QMainWindow):
             QMessageBox.warning(self, 'Error', f'Field "{selected_field}" not found in table')
 
     def export_data(self):
-        """Export mapping table back to account_replacement.xlsx"""
+        """Export mapping table back to account_replacement.xlsx (local and remote)"""
         try:
-            # Write back to the same sheet
-            with pd.ExcelWriter(self.file_path, engine='openpyxl', mode='a', if_sheet_exists='replace') as writer:
+            # Write to local path
+            with pd.ExcelWriter(str(self.file_path), engine='openpyxl', mode='a', if_sheet_exists='replace') as writer:
                 self.df.to_excel(writer, sheet_name=self.current_sheet, index=False)
 
-            QMessageBox.information(self, 'Success', f'Mapping table exported successfully to {self.file_path}')
+            exported_paths = [str(self.file_path)]
+
+            # Write to remote path if accessible
+            if self.remote_path.parent.exists():
+                self.remote_path.parent.mkdir(parents=True, exist_ok=True)
+                with pd.ExcelWriter(str(self.remote_path), engine='openpyxl', mode='a', if_sheet_exists='replace') as writer:
+                    self.df.to_excel(writer, sheet_name=self.current_sheet, index=False)
+                exported_paths.append(str(self.remote_path))
+
+            success_msg = 'Mapping table exported successfully to:\n' + '\n'.join(exported_paths)
+            QMessageBox.information(self, 'Success', success_msg)
         except Exception as e:
             QMessageBox.critical(self, 'Error', f'Error exporting file: {str(e)}')
 

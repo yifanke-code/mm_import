@@ -2,6 +2,7 @@
 
 import sys
 import os
+import re
 from pathlib import Path
 from datetime import datetime as dt
 
@@ -129,9 +130,9 @@ class TransactionImportApp(QMainWindow):
     def load_mapping_tables(self):
         """Load mapping tables from account_replacement.xlsx."""
         try:
-            xlsx_path = self.rpath / 'account_replacement.xlsx'
+            xlsx_path = Path('account_replacement.xlsx')
             if not xlsx_path.exists():
-                xlsx_path = Path('account_replacement.xlsx')
+                xlsx_path = self.rpath / 'account_replacement.xlsx'
 
             if xlsx_path.exists():
                 df = pd.read_excel(xlsx_path, sheet_name='帳戶')
@@ -154,9 +155,9 @@ class TransactionImportApp(QMainWindow):
     def load_accounts(self):
         """Load account options from credit_card.list file."""
         try:
-            list_path = self.rpath / 'credit_card.list'
+            list_path = Path('credit_card.list')
             if not list_path.exists():
-                list_path = Path('credit_card.list')
+                list_path = self.rpath / 'credit_card.list'
 
             if list_path.exists():
                 with open(list_path, 'r', encoding='utf-8') as f:
@@ -169,11 +170,15 @@ class TransactionImportApp(QMainWindow):
             QMessageBox.warning(self, 'Warning', f'Failed to load accounts: {e}')
             self.account_combo.addItem('')
 
+    def _clean_account_name(self, account):
+        """Remove numbers in parentheses from account name for export."""
+        return re.sub(r'\(\d+\)', '', account).strip()
+
     def load_import_data(self):
         """Determine the path for import.xlsx (don't load existing data)."""
-        xlsx_path = self.rpath / 'mm_import' / 'import.xlsx'
+        xlsx_path = Path('import.xlsx')
         if not xlsx_path.exists():
-            xlsx_path = Path('import.xlsx')
+            xlsx_path = self.rpath / 'mm_import' / 'import.xlsx'
         self.xlsx_path = xlsx_path
 
 
@@ -188,7 +193,7 @@ class TransactionImportApp(QMainWindow):
         dates = [d.strip() for d in self.date_input.toPlainText().strip().split('\n') if d.strip()]
         notes = [n.strip() for n in self.note_input.toPlainText().strip().split('\n') if n.strip()]
         amounts = [a.strip() for a in self.amount_input.toPlainText().strip().split('\n') if a.strip()]
-        account = self.account_combo.currentText()
+        account = self._clean_account_name(self.account_combo.currentText())
 
         # Validation
         if not dates or not notes or not amounts:
@@ -240,6 +245,7 @@ class TransactionImportApp(QMainWindow):
 
     def export_xlsx(self):
         """Export transaction records to import.xlsx."""
+        self.load_mapping_tables()
         try:
             parsed = self._parse_input()
             if parsed is None:
@@ -262,14 +268,12 @@ class TransactionImportApp(QMainWindow):
                 f'Successfully exported {len(new_records)} record(s) to:\n{self.xlsx_path}'
             )
 
-            # Clear inputs after successful export
-            self.clear_inputs()
-
         except Exception as e:
             QMessageBox.critical(self, 'Error', f'Export failed: {str(e)}')
 
     def export_tsv(self):
         """Export transaction records to import.tsv with full data processing."""
+        self.load_mapping_tables()
         try:
             parsed = self._parse_input()
             if parsed is None:
@@ -315,9 +319,6 @@ class TransactionImportApp(QMainWindow):
                 self, 'Success',
                 f'Successfully exported {len(df)} record(s) to:\n{tsv_path}'
             )
-
-            # Clear inputs after successful export
-            self.clear_inputs()
 
         except Exception as e:
             QMessageBox.critical(self, 'Error', f'Export TSV failed: {str(e)}')
